@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./lib/api";
-import type { HealthResponse, Source } from "./types";
+import type { ChatTurn, HealthResponse, Mode } from "./types";
 
 interface Message {
   role: "user" | "assistant";
   content: string;
-  sources?: Source[];
 }
 
 export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [modes, setModes] = useState<Mode[]>([]);
+  const [mode, setMode] = useState("everyday");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -18,6 +19,13 @@ export function App() {
 
   useEffect(() => {
     api.getHealth().then(setHealth).catch(() => setHealth(null));
+    api
+      .getModes()
+      .then((m) => {
+        setModes(m);
+        if (m.length > 0) setMode(m[0].id);
+      })
+      .catch(() => setModes([]));
   }, []);
 
   useEffect(() => {
@@ -29,14 +37,29 @@ export function App() {
     if (!text || loading) return;
     setError(null);
     setInput("");
-    setMessages((prev) => [...prev, { role: "user", content: text }]);
+
+    const history: ChatTurn[] = messages
+      .filter((m) => m.content !== "")
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    // Add the user message plus an empty assistant bubble we fill as tokens
+    // stream in. The loading guard keeps the assistant bubble the last message.
+    setMessages((prev) => [
+      ...prev,
+      { role: "user", content: text },
+      { role: "assistant", content: "" },
+    ]);
     setLoading(true);
+
+    const patchLast = (fn: (m: Message) => Message) =>
+      setMessages((prev) => prev.map((m, i) => (i === prev.length - 1 ? fn(m) : m)));
+
     try {
-      const res = await api.sendMessage(text);
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: res.answer, sources: res.sources },
-      ]);
+      await api.streamChat(text, mode, history, {
+        onToken: (t) => patchLast((m) => ({ ...m, content: m.content + t })),
+        onDone: () => {},
+        onError: (detail) => setError(detail),
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Request failed");
     } finally {
@@ -51,20 +74,40 @@ export function App() {
     }
   }
 
+  const lastEmpty = (messages[messages.length - 1]?.content ?? "") === "";
+
   return (
     <div className="app">
       <header className="header">
-        <h1 className="title">English Study</h1>
+        <h1 className="title">English Buddy</h1>
         <HealthBadge health={health} />
       </header>
+
+      {modes.length > 0 && (
+        <nav className="modes">
+          {modes.map((m) => (
+            <button
+              key={m.id}
+              className={`mode-btn ${m.id === mode ? "mode-active" : ""}`}
+              onClick={() => setMode(m.id)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </nav>
+      )}
 
       <main className="chat">
         {messages.length === 0 && !loading ? (
           <EmptyState />
         ) : (
-          messages.map((m, i) => <Bubble key={i} message={m} />)
+          messages.map((m, i) =>
+            m.role === "assistant" && m.content === "" ? null : (
+              <Bubble key={i} message={m} />
+            )
+          )
         )}
-        {loading && <div className="thinking">Thinking…</div>}
+        {loading && lastEmpty && <div className="thinking">Thinking…</div>}
         {error && <div className="error">⚠ {error}</div>}
         <div ref={endRef} />
       </main>
@@ -74,7 +117,7 @@ export function App() {
           className="input"
           rows={2}
           value={input}
-          placeholder="Ask in English or Korean — I always answer in English."
+          placeholder="Say anything in English — I'll reply and fix your mistakes."
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
         />
@@ -90,39 +133,41 @@ function HealthBadge({ health }: { health: HealthResponse | null }) {
   if (!health) return <span className="badge badge-off">offline</span>;
   const ready = health.ollama_ok && health.chat_model_ready;
   return (
-    <span className={`badge ${ready ? "badge-on" : "badge-warn"}`}>
-      {health.chat_model} · {health.indexed_chunks} chunks
-    </span>
+    <span className={`badge ${ready ? "badge-on" : "badge-warn"}`}>{health.chat_model}</span>
   );
 }
 
 function EmptyState() {
   return (
     <div className="empty">
-      <p className="empty-title">Immersion mode</p>
+      <p className="empty-title">Let's chat</p>
       <p className="empty-body">
-        Ask about a business word or a grammar point. Try: “How do I use the word
-        leverage?”
+        Talk to me in English. I reply like a friend and correct every mistake (❌ → ✅)
+        as we go. Try saying hello or telling me about your day.
       </p>
     </div>
   );
 }
 
+// Lightweight, dependency-free inline markdown: the model emits **bold**, *italic*,
+// and `code` (and ❌/✅ correction lines). Rendering React text/elements (never
+// dangerouslySetInnerHTML) keeps it XSS-safe. Newlines are preserved by
+// `white-space: pre-wrap` on .bubble-text.
+const INLINE_MD = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+
+function renderInline(text: string): React.ReactNode[] {
+  return text.split(INLINE_MD).map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={i}>{part.slice(1, -1)}</em>;
+    return part;
+  });
+}
+
 function Bubble({ message }: { message: Message }) {
   return (
     <div className={`bubble bubble-${message.role}`}>
-      <div className="bubble-text">{message.content}</div>
-      {message.sources && message.sources.length > 0 && (
-        <details className="sources">
-          <summary>references ({message.sources.length})</summary>
-          {message.sources.map((s, i) => (
-            <div className="source" key={i}>
-              <span className="source-score">{s.score.toFixed(2)}</span>
-              <span className="source-text">{s.text}</span>
-            </div>
-          ))}
-        </details>
-      )}
+      <div className="bubble-text">{renderInline(message.content)}</div>
     </div>
   );
 }

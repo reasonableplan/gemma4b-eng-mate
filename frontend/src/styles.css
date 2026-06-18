@@ -105,6 +105,20 @@ body {
   overflow-wrap: anywhere;
 }
 
+.bubble-text code {
+  font-family: var(--mono);
+  font-size: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 4px;
+}
+
+.bubble-user .bubble-text code {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
 .bubble-user {
   align-self: flex-end;
   background: var(--accent);
@@ -117,35 +131,34 @@ body {
   border: 1px solid var(--border);
 }
 
-/* Sources */
-.sources {
-  margin-top: 12px;
-  font-size: 14px;
-}
-
-.sources summary {
-  cursor: pointer;
-  color: var(--muted);
-}
-
-.source {
+/* Mode selector */
+.modes {
   display: flex;
   gap: 8px;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
 }
 
-.source-score {
-  font-family: var(--mono);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.source-text {
-  min-width: 0;
+.mode-btn {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 500;
   color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px 12px;
+  cursor: pointer;
+  transition: color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.mode-btn:hover {
+  color: var(--text);
+}
+
+.mode-active {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 /* States */
@@ -234,6 +247,7 @@ body {
 
 @media (max-width: 640px) {
   .header,
+  .modes,
   .chat,
   .composer {
     padding-left: 16px;

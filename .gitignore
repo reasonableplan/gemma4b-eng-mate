@@ -20,3 +20,5 @@ docs/*.backup-*
 # DSPy generated artifact
 backend/experiments/compiled_correct.json
 backend/experiments/__pycache__/
+backend/experiments/orpo/preference.jsonl
+backend/experiments/orpo/orpo_out/

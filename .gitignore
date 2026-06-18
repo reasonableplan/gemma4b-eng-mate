@@ -15,3 +15,8 @@ data/chroma/
 *.bak
 *.unfilled-bak
 docs/*.backup-*
+.gstack/
+
+# DSPy generated artifact
+backend/experiments/compiled_correct.json
+backend/experiments/__pycache__/

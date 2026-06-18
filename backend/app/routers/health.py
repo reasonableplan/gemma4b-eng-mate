@@ -1,4 +1,4 @@
-"""Health/status endpoint — surfaces whether Ollama and the index are ready."""
+"""Health/status endpoint — surfaces whether Ollama and the chat model are ready."""
 
 from typing import Annotated
 
@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends
 from app import ollama_client
 from app.config import Settings, get_settings
 from app.ollama_client import OllamaError
-from app.rag import RagEngine, get_rag_engine
 from app.schemas import HealthResponse
 
 router = APIRouter(prefix="/api", tags=["health"])
@@ -21,7 +20,6 @@ def _has_model(installed: list[str], wanted: str) -> bool:
 @router.get("/health")
 async def health(
     settings: Annotated[Settings, Depends(get_settings)],
-    rag: Annotated[RagEngine, Depends(get_rag_engine)],
 ) -> HealthResponse:
     try:
         installed = await ollama_client.list_models(base_url=settings.ollama_base_url)
@@ -33,7 +31,4 @@ async def health(
         ollama_ok=ollama_ok,
         chat_model=settings.chat_model,
         chat_model_ready=_has_model(installed, settings.chat_model),
-        embed_model=settings.embed_model,
-        embed_model_ready=_has_model(installed, settings.embed_model),
-        indexed_chunks=rag.count(),
     )

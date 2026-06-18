@@ -15,7 +15,7 @@ app = FastAPI(title="English Study RAG")
 _settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[_settings.frontend_origin],
+    allow_origins=_settings.cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

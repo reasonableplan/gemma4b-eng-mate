@@ -49,9 +49,19 @@ async def chat(
     *,
     model: str,
     base_url: str,
+    options: dict[str, float] | None = None,
+    format: dict | None = None,
 ) -> str:
-    """Return the assistant message content for a non-streaming chat call."""
-    payload = {"model": model, "messages": messages, "stream": False}
+    """Return the assistant message content for a non-streaming chat call.
+
+    Pass `format` (a JSON schema) to force the reply to match that schema —
+    Ollama constrains decoding so the content is always valid JSON.
+    """
+    payload: dict = {"model": model, "messages": messages, "stream": False}
+    if options:
+        payload["options"] = options
+    if format:
+        payload["format"] = format
     data = await _post_json(f"{base_url}/api/chat", payload)
     content = data.get("message", {}).get("content")
     if not isinstance(content, str):

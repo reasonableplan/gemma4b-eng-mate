@@ -8,11 +8,8 @@ singleton property without a module-level global::
 """
 
 from functools import lru_cache
-from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-_BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
@@ -20,19 +17,30 @@ class Settings(BaseSettings):
 
     ollama_base_url: str = "http://localhost:11434"
     chat_model: str = "gemma3:4b"
-    embed_model: str = "bge-m3"
-    chroma_dir: str = "../data/chroma"
-    data_dir: str = "../data/raw"
-    top_k: int = 5
     frontend_origin: str = "http://localhost:5173"
+    # Low temperature for format/instruction adherence (Gemma's default 1.0 is
+    # tuned for creative output and made the correction format inconsistent);
+    # repeat_penalty curbs redundant "no change needed" echoes.
+    temperature: float = 0.2
+    repeat_penalty: float = 1.2
 
     @property
-    def chroma_path(self) -> str:
-        return str((_BACKEND_DIR / self.chroma_dir).resolve())
+    def cors_origins(self) -> list[str]:
+        """Allow both `localhost` and `127.0.0.1` variants of the frontend origin.
 
-    @property
-    def data_path(self) -> str:
-        return str((_BACKEND_DIR / self.data_dir).resolve())
+        Browsers treat `localhost` and `127.0.0.1` as distinct origins, so the
+        dev server opened on one host is CORS-blocked if only the other is
+        allowed. Deriving both from `frontend_origin` makes the app work either
+        way::
+
+            "http://localhost:5173" -> ["http://127.0.0.1:5173", "http://localhost:5173"]
+        """
+        origins = {
+            self.frontend_origin,
+            self.frontend_origin.replace("localhost", "127.0.0.1"),
+            self.frontend_origin.replace("127.0.0.1", "localhost"),
+        }
+        return sorted(origins)
 
 
 @lru_cache

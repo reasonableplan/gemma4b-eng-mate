@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for the English-study RAG service."""
+"""FastAPI entrypoint for the eng-mate service."""
 
 import logging
 from contextlib import asynccontextmanager
@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
     get_grammar_checker().close()
 
 
-app = FastAPI(title="English Study RAG", lifespan=lifespan)
+app = FastAPI(title="eng-mate", lifespan=lifespan)
 
 _settings = get_settings()
 db.init_db(_settings.db_path)

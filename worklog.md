@@ -157,3 +157,7 @@
 - 구현(4파일): `config.py`(`ignore_words` + `.env IGNORE_WORDS`), `grammar.py`(`_PROPER_NOUN_SEED` 52개=성씨+지명+흔한 given name, TYPOS 매치가 allow-list에 있으면 스킵), `conversation.py`(**gemma 교정에도 동일 allow-list** — LT 필터가 gemma 경로는 못 막으므로), `.env.example`.
 - 검증(라이브): `hi i am juwon` → ✅ Sounds natural!(전엔 ❌ juwon→won), `jiwon lives in busan` → 깨끗, `goed/familys` → 그대로 교정. LT+gemma 양쪽 경로 커버.
 - 한계: allow-list는 등록된 단어만 — 미등록 새 이름은 1회 플래그(.env 추가로 영구 해결). 시드에 진짜 영단어 오타와 겹치는 단어는 넣지 않음.
+
+### 공개 + 리브랜드 (English Buddy → eng-mate)
+- GitHub 공개: `reasonableplan/gemma4b-eng-mate` (public). `.gitignore`에 `*.sqlite3` 추가해 대화 DB 제외 후 푸시.
+- 제품명 통일: README/AGENTS/프론트 타이틀·헤더(`index.html`, `App.tsx`)/백엔드 FastAPI title·docstring을 `eng-mate`로 교체. (이 worklog의 과거 "English Buddy" 기록 라인 및 ORPO 노트북 제목은 history/실험 산출물이라 보존.)

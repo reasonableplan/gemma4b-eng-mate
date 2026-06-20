@@ -1,6 +1,6 @@
 # frontend/
 
-Vite + React + TypeScript 채팅 UI(English Buddy). **멀티세션**(사이드바) + 모드 선택 + 교정 렌더. 코드 스타일 = code-hijack `hermes`, UI 토큰 = `src/styles.css`의 `:root`(원래 `../../DESIGN.md` 가리키나 파일 부재 — 토큰 소스는 styles.css).
+Vite + React + TypeScript 채팅 UI(eng-mate). **멀티세션**(사이드바) + 모드 선택 + 교정 렌더. 코드 스타일 = code-hijack `hermes`, UI 토큰 = `src/styles.css`의 `:root`(원래 `../../DESIGN.md` 가리키나 파일 부재 — 토큰 소스는 styles.css).
 
 ## 주요 파일
 - `src/types.ts` — 백엔드 `schemas.py` 미러(ChatTurn/Mode/HealthResponse/SessionInfo).

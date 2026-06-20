@@ -161,7 +161,7 @@ export function App() {
       />
       <div className="app">
       <header className="header">
-        <h1 className="title">English Buddy</h1>
+        <h1 className="title">eng-mate</h1>
         <HealthBadge health={health} />
       </header>
 

@@ -12,6 +12,12 @@ export interface Mode {
   label: string;
 }
 
+export interface SessionInfo {
+  id: string;
+  title: string;
+  updated_at: number;
+}
+
 export interface HealthResponse {
   ollama_ok: boolean;
   chat_model: string;

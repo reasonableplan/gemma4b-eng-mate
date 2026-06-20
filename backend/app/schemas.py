@@ -15,11 +15,27 @@ class ChatTurn(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     mode: str = "everyday"
-    history: list[ChatTurn] = Field(default_factory=list)
+    # The session owns the history server-side; the client only references it.
+    session_id: str
 
 
 class ChatResponse(BaseModel):
     answer: str
+
+
+class CreateSessionRequest(BaseModel):
+    title: str = ""
+
+
+class SessionInfo(BaseModel):
+    id: str
+    title: str
+    updated_at: float
+
+
+class MessageOut(BaseModel):
+    role: Role
+    content: str
 
 
 class ModeInfo(BaseModel):

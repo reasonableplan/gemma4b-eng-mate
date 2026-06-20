@@ -1,7 +1,7 @@
 // Typed API helpers. The type at each call site is the API contract, so a
 // backend shape change surfaces as a compile error instead of a runtime one.
 
-import type { ChatTurn, HealthResponse, Mode } from "../types";
+import type { ChatTurn, HealthResponse, Mode, SessionInfo } from "../types";
 
 const BASE_URL = "http://localhost:8000";
 
@@ -19,6 +19,12 @@ async function fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
   return (await resp.json()) as T;
 }
 
+// DELETE returns 204 with no body — check status without parsing JSON.
+async function del(path: string): Promise<void> {
+  const resp = await fetch(`${BASE_URL}${path}`, { method: "DELETE" });
+  if (!resp.ok) throw new ApiError(`${resp.status}: ${await resp.text()}`);
+}
+
 export interface StreamHandlers {
   onToken: (text: string) => void;
   onDone: () => void;
@@ -27,18 +33,18 @@ export interface StreamHandlers {
 
 // Consume the /api/chat/stream SSE response: a run of `token` deltas then
 // `done`. Buffer by the SSE record separator (\n\n) so a network chunk that
-// splits a record mid-way is reassembled before parsing. `history` carries the
-// prior turns so the conversation has memory.
+// splits a record mid-way is reassembled before parsing. History lives
+// server-side now — only `session_id` is sent so the conversation has memory.
 async function streamChat(
   message: string,
   mode: string,
-  history: ChatTurn[],
+  sessionId: string,
   handlers: StreamHandlers,
 ): Promise<void> {
   const resp = await fetch(`${BASE_URL}/api/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, mode, history }),
+    body: JSON.stringify({ message, mode, session_id: sessionId }),
   });
   if (!resp.ok || !resp.body) {
     handlers.onError(`${resp.status}: ${await resp.text()}`);
@@ -74,5 +80,11 @@ function parseSseRecord(record: string, handlers: StreamHandlers): void {
 export const api = {
   getHealth: () => fetchJSON<HealthResponse>("/api/health"),
   getModes: () => fetchJSON<Mode[]>("/api/modes"),
+  listSessions: () => fetchJSON<SessionInfo[]>("/api/sessions"),
+  createSession: () =>
+    fetchJSON<SessionInfo>("/api/sessions", { method: "POST", body: JSON.stringify({}) }),
+  getMessages: (sessionId: string) =>
+    fetchJSON<ChatTurn[]>(`/api/sessions/${sessionId}/messages`),
+  deleteSession: (sessionId: string) => del(`/api/sessions/${sessionId}`),
   streamChat,
 };

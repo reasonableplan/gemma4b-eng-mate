@@ -10,7 +10,9 @@ clients — we never return an error inside a 200 body.
     reply = await chat(messages, model="gemma3:4b", base_url=url)
 """
 
+import json
 import logging
+from collections.abc import AsyncIterator
 
 import httpx
 
@@ -67,6 +69,36 @@ async def chat(
     if not isinstance(content, str):
         raise OllamaError(f"unexpected chat response shape for model {model!r}")
     return content
+
+
+async def chat_stream(
+    messages: list[dict[str, str]],
+    *,
+    model: str,
+    base_url: str,
+    options: dict[str, float] | None = None,
+) -> AsyncIterator[str]:
+    """Yield assistant content deltas from a streaming chat call.
+
+    Ollama streams newline-delimited JSON objects, each carrying a partial
+    `message.content`; we surface only the non-empty text deltas.
+    """
+    payload: dict = {"model": model, "messages": messages, "stream": True}
+    if options:
+        payload["options"] = options
+    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+        try:
+            async with client.stream("POST", f"{base_url}/api/chat", json=payload) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line.strip():
+                        continue
+                    delta = json.loads(line).get("message", {}).get("content")
+                    if delta:
+                        yield delta
+        except httpx.HTTPError as exc:
+            logger.warning("Ollama stream to %s failed: %s", base_url, exc)
+            raise OllamaError(f"Ollama stream failed: {exc}") from exc
 
 
 async def list_models(*, base_url: str) -> list[str]:

@@ -109,3 +109,51 @@
 ### 미반영
 - 변경분 미커밋(구조화 엔진·DSPy 실험·QAT). README는 갱신됨.
 - 사소한 흠: 가끔 reason 끝에 JSON 조각 leak(#9 `}],`). 판단력은 ORPO 파인튜닝이 정공법.
+
+## 2026-06-20 — 렌더링 버그 정리 + LanguageTool 하이브리드(검출) 도입
+
+### 실행·테스트
+- 앱 기동 검증: Ollama 0.30.10 + gemma3:4b, 백(8000)/프론트(5173) 정상. 일상·비즈니스 각 7턴 학습자 역할 대화로 교정 품질 확인.
+- API 계약 갱신: README가 옛 `{message,mode,history[]}` 기준 → 실제는 서버 세션(`session_id`). 세션 엔드포인트(POST/GET/DELETE `/api/sessions`) + SSE 형식 + health 스키마 + 동작 예시(python)로 README 수정.
+
+### 렌더링 버그 4건 수정 (`conversation.py` `_feedback_text`)
+- 원인 전부 "모델 천장"이 아니라 **렌더링 가드 부재** → 화면에 깨진 출력 누수.
+1. `💬 In English: ""` — 영어를 korean으로 오분류 + english 빈 값 → english 비면 생략.
+2. `✅ ****` — 교정 필터가 `wrong`만 보고 빈 `fixed` 통과 → `fixed`도 non-empty 요구.
+3. 거짓 `✅ Sounds natural!` — 위 빈 교정 거른 뒤 `correction`인데 0개면 fall-through → "" 반환으로 차단.
+4. `}],` reason 누수 — gemma가 reason **문자열 값 안에** JSON 조각 흘림(파싱은 통과) → `_clean_field`(`_JSON_TAIL` 정규식)로 필드 끝 JSON 꼬리 제거.
+- 결과: 추한 아티팩트 3종(`****`,`}],`,빈 💬) 전부 제거. 진짜 교정·한국어 힌트·정상문장 유지.
+
+### LanguageTool 하이브리드 (검출 정확도 = gemma 천장 정공법)
+- 컨셉: "오류 찾기"를 규칙엔진(LanguageTool)에 아웃소싱, gemma는 잘하는 설명·대화만. (지금 앱은 사실 RAG 아님 — `main.py` 명칭·`ollama_client.embed_texts`는 잔재/죽은 코드.)
+- 검증: Java OpenJDK 17.0.18 보유 / `language_tool_python` 3.4.0 + LanguageTool 6.8 오프라인 구동(최초 1회 ~260MB, 이후 무인터넷). Java≥17 요구 충족.
+- PoC: gemma가 놓친 `informations`·`explain me`·`familys`를 LT가 잡음. 단 노이즈 2종 — 대소문자 잔소리(룰 off로 해결), 고유명사 스펠 오탐(`busan→Susan`).
+- **고유명사 결정(사용자: 스마트 필터)**: TYPOS 규칙 매치인데 첫 제안이 대문자면 고유명사 오탐으로 보고 스킵. → `goed/familys`(소문자 제안)는 잡고 `busan`(대문자 제안)은 스킵.
+
+### 구현 (merge 방식)
+- 신규 `app/grammar.py`: `GrammarChecker`(LanguageTool 래퍼, 노이즈 룰 off + 스마트 필터), `@lru_cache get_grammar_checker()`. Java 서버는 `main.py` lifespan에서 부팅 시 워밍·종료 시 close.
+- `conversation.py` `_analyze_merged`: gemma 1콜 + LT를 `asyncio.gather`(LT는 `to_thread`)로 동시 실행 → `_merge_corrections`로 합집합·중복제거(LT 주, gemma 보조). 한국어는 LT 스킵. LT 실패는 gemma-only로 graceful.
+- `requirements.txt`에 `language_tool_python>=2.8` 추가.
+
+### A/B 실측: focused gemma ×4 vs LT 하이브리드 (라벨 10문장)
+- **A=LT 하이브리드: recall 9/10(90%), 오탐 4, 1.9s/턴.**
+- B=focused gemma 4콜(시제/일치/전치사/명사): recall 8/10(80%), 오탐 11, 6.1s/턴.
+- **A가 3축 전부 우세.** 결정타: B는 **focused 프롬프트의 예시(goed→went 등)를 입력에 없는데도 "오류"로 환각** → 오탐 폭증. 비결정성도 그대로. → 검출은 LT 하이브리드 확정.
+
+### gemma 기여 보수화 (오탐 더 감축)
+- A 오탐 4개는 전부 gemma 쪽(LT는 0). 전부 "more natural/formal" 류 **스타일 취향**.
+- `_is_style_nitpick`: gemma 교정의 reason에 스타일 마커 있고 문법 마커(tense/plural/preposition…) 없으면 버림 → 문법 언급 있으면 보존.
+- 결과: `need→require`·`could you please→can you`(FP) 제거, gemma 유일 진짜 catch `responsible to→for`(reason="preposition") 유지. 단위+라이브 검증 통과.
+
+### 최종 상태
+- 검출 = LT(결정론적·오탐0) + gemma(문맥, 스타일 보수화) 병합. 대화·번역 = gemma. 속도 ~2s/턴(LT는 대화와 병렬).
+- 변경 파일: `app/grammar.py`(신규), `conversation.py`, `main.py`, `requirements.txt`, `README.md`. 미커밋(현재 git repo 아님). 백엔드 가동 중.
+- 남은 것: `recommend→recommended`는 LT·gemma 둘 다 못 잡음(향후 과제). 프론트 체감 테스트 미실시.
+
+### 고유명사 스펠 오탐 수정 (allow-list, B+C)
+- 문제: 대화 녹화 중 발견 — LT 스펠 검사가 사용자 이름 `juwon`을 `won`으로 "교정". 기존 스마트 필터는 **제안이 대문자일 때만**(busan→Susan) 스킵 → 1순위 제안이 소문자인 이름(`juwon→won`, `jiwon→won`)은 빠져나감.
+- 검증: 한국 이름·지명 9개 실측. `busan/seoul/gangnam/incheon` 등은 기존 필터가 처리(대문자 제안), `juwon/jiwon`만 누수. `goed`(God 제안)·`familys` 등 진짜 오타와 휴리스틱만으론 구분 불가 결론. LT 래퍼에 per-word 네이티브 무시 API 없음(`disable_spellchecking` 전체뿐) → 클라 측 allow-list가 정석.
+- 방법 비교: A(네이티브 사전) 불가 / **B(allow-list 필터)** 채택 / **C(한국 인명·지명 시드)** 결합 / D(대문자-재검사)는 juwon 미해결 / E(NER)·F(gemma 분류)는 과함·비결정. G(프론트 "사전 추가" UX)는 정답이나 범위 큼 → 향후.
+- 구현(4파일): `config.py`(`ignore_words` + `.env IGNORE_WORDS`), `grammar.py`(`_PROPER_NOUN_SEED` 52개=성씨+지명+흔한 given name, TYPOS 매치가 allow-list에 있으면 스킵), `conversation.py`(**gemma 교정에도 동일 allow-list** — LT 필터가 gemma 경로는 못 막으므로), `.env.example`.
+- 검증(라이브): `hi i am juwon` → ✅ Sounds natural!(전엔 ❌ juwon→won), `jiwon lives in busan` → 깨끗, `goed/familys` → 그대로 교정. LT+gemma 양쪽 경로 커버.
+- 한계: allow-list는 등록된 단어만 — 미등록 새 이름은 1회 플래그(.env 추가로 영구 해결). 시드에 진짜 영단어 오타와 겹치는 단어는 넣지 않음.

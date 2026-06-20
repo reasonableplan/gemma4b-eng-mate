@@ -11,6 +11,9 @@ frontend/dist/
 # Data / vector store (generated)
 data/chroma/
 
+# Local DB (chat sessions — runtime data, not source)
+*.sqlite3
+
 # Backups
 *.bak
 *.unfilled-bak

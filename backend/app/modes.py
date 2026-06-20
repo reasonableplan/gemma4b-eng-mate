@@ -19,6 +19,11 @@ FEEDBACK_SCHEMA = {
         "feedback_type": {"type": "string", "enum": ["correction", "natural", "korean"]},
         "corrections": {
             "type": "array",
+            # Bound the array: without a cap, gemma keeps emitting empty correction
+            # objects until num_predict truncates the JSON mid-token, which then
+            # fails to parse and silently drops the real correction. A cap forces
+            # constrained decoding to close the array, so the JSON always completes.
+            "maxItems": 4,
             "items": {
                 "type": "object",
                 "properties": {
